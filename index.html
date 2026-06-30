@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ZQ · SR3 Terminal</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════════════
+   RESET & TOKENS
+═══════════════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:     #0d1117;
+  --bg2:    #131921;
+  --bg3:    #1c2333;
+  --bg4:    #222d42;
+  --bd:     #263044;
+  --bd2:    #3a4f72;
+  --tx:     #dde5f4;
+  --dim:    #6b7fa0;
+  --dim2:   #404e68;
+  --green:  #00cc7a;
+  --red:    #f03050;
+  --amber:  #f0a800;
+  --amber2: #ffc840;
+  --cyan:   #00b8e0;
+  --cyan2:  #40d8f8;
+  --purple: #9d4edd;
+  --orange: #e07800;
+  --mono:   'Cascadia Code','Fira Code',Consolas,monospace;
+  --ui:     'Segoe UI',system-ui,sans-serif;
+  --hdr:    48px;
+  --tabs:   40px;
+  --tfbar:  36px;
+  --ibar:   40px;
+  --side:   292px;
+  --tape:   214px;
+}
+body{font-family:var(--ui);font-size:13px;background:var(--bg);
+     color:var(--tx);height:100vh;overflow:hidden;display:flex;flex-direction:column}
+button,select{font-family:inherit;cursor:pointer;border:none;outline:none}
+
+/* ═══════════════════════════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════════════════════════ */
+#hdr{
+  height:var(--hdr);flex-shrink:0;background:var(--bg2);
+  border-bottom:2px solid var(--bd);display:flex;align-items:center;
+  padding:0 16px;gap:14px;z-index:200;
+}
+.logo{font-family:var(--mono);font-size:14px;font-weight:700;
+      color:var(--cyan);letter-spacing:2.5px}
+.logo em{color:var(--amber);font-style:normal}
+.vsep{width:1px;height:20px;background:var(--bd2);flex-shrink:0}
+.status-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;transition:background .3s}
+.status-dot.live   {background:var(--green);box-shadow:0 0 7px var(--green);animation:blink 2.5s infinite}
+.status-dot.loading{background:var(--amber);animation:none}
+.status-dot.error  {background:var(--red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+#status-text{font-family:var(--mono);font-size:11px;color:var(--dim)}
+#clock{font-family:var(--mono);font-size:11px;color:var(--dim);margin-left:auto;letter-spacing:.5px}
+
+/* ═══════════════════════════════════════════════════════════════
+   TAB BAR
+═══════════════════════════════════════════════════════════════ */
+#tabbar{
+  height:var(--tabs);flex-shrink:0;background:var(--bg2);
+  border-bottom:1px solid var(--bd);display:flex;align-items:flex-end;
+  padding:0 10px;gap:2px;
+}
+.tab-btn{
+  padding:7px 20px;font-family:var(--mono);font-size:10px;
+  font-weight:700;letter-spacing:1.2px;color:var(--dim);
+  background:transparent;border:1px solid transparent;border-bottom:none;
+  border-radius:5px 5px 0 0;transition:all .12s;white-space:nowrap;
+}
+.tab-btn:hover{color:var(--tx);background:var(--bg3)}
+.tab-btn.active{
+  color:var(--cyan2);background:var(--bg);
+  border-color:var(--bd);border-bottom-color:var(--bg);
+  margin-bottom:-1px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MAIN / PANELS
+═══════════════════════════════════════════════════════════════ */
+#main{flex:1;overflow:hidden;position:relative}
+.tab-panel{display:none;height:100%;overflow:hidden;flex-direction:column}
+.tab-panel.active{display:flex}
+
+/* TF bar */
+.tf-bar{
+  height:var(--tfbar);flex-shrink:0;background:var(--bg2);
+  border-bottom:1px solid var(--bd);display:flex;align-items:center;
+  padding:0 10px;gap:3px;
+}
+.tf-lbl{font-size:9px;color:var(--dim);font-family:var(--mono);
+        letter-spacing:1px;margin-right:4px}
+.tf-btn{
+  padding:2px 9px;font-family:var(--mono);font-size:10px;font-weight:600;
+  color:var(--dim);background:var(--bg3);border:1px solid var(--bd);
+  border-radius:3px;transition:all .1s;
+}
+.tf-btn:hover{color:var(--tx);border-color:var(--bd2)}
+.tf-btn.active{color:var(--amber);border-color:var(--amber);background:rgba(240,168,0,.08)}
+.tf-spacer{flex:1}
+.rf-btn{
+  padding:2px 11px;font-family:var(--mono);font-size:10px;color:var(--cyan);
+  background:rgba(0,184,224,.08);border:1px solid rgba(0,184,224,.4);
+  border-radius:3px;transition:all .12s;
+}
+.rf-btn:hover{background:rgba(0,184,224,.18)}
+
+/* Instrument button bar */
+.ibar{
+  height:var(--ibar);flex-shrink:0;background:var(--bg2);
+  border-bottom:1px solid var(--bd);display:flex;align-items:center;
+  padding:0 10px;gap:5px;overflow-x:auto;
+}
+.ibar::-webkit-scrollbar{height:0}
+.inst-btn{
+  padding:3px 13px;font-family:var(--mono);font-size:10px;font-weight:700;
+  background:var(--bg3);border:1px solid var(--bd);border-radius:4px;
+  color:var(--dim);transition:all .12s;white-space:nowrap;
+}
+.inst-btn:hover{color:var(--tx);border-color:var(--bd2)}
+.inst-btn.active{
+  color:var(--ic,var(--cyan));
+  border-color:var(--ic,var(--cyan));
+  background:color-mix(in srgb,var(--ic,var(--cyan)) 11%,var(--bg3));
+}
+
+/* Flow summary strip */
+.flow-strip{
+  height:28px;flex-shrink:0;background:var(--bg3);border-bottom:1px solid var(--bd);
+  display:flex;align-items:center;padding:0 10px;gap:10px;overflow-x:auto;
+}
+.flow-strip::-webkit-scrollbar{height:0}
+.fs-lbl{font-family:var(--mono);font-size:9px;color:var(--dim);
+        letter-spacing:1px;margin-right:6px;white-space:nowrap}
+.fs-chip{font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap}
+.fs-chip b{margin-left:3px}
+
+/* Layout rows/cols */
+.row{display:flex;flex:1;overflow:hidden;min-height:0;gap:4px;padding:4px}
+.col{display:flex;flex-direction:column;overflow:hidden;min-height:0;gap:4px}
+
+/* Panel */
+.pnl{
+  background:var(--bg2);border:1px solid var(--bd);border-radius:5px;
+  overflow:hidden;display:flex;flex-direction:column;
+}
+.ph{
+  padding:5px 10px;background:var(--bg3);border-bottom:1px solid var(--bd);
+  font-family:var(--mono);font-size:9px;font-weight:700;color:var(--dim);
+  letter-spacing:1.2px;display:flex;align-items:center;gap:8px;flex-shrink:0;
+}
+.ph .pht{color:var(--tx)}
+.scy{overflow-y:auto;overflow-x:hidden;flex:1}
+.scy::-webkit-scrollbar{width:3px}
+.scy::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:2px}
+.empty{display:flex;align-items:center;justify-content:center;
+       padding:20px;color:var(--dim2);font-family:var(--mono);font-size:10px}
+
+/* Chart slots */
+.chart-main{flex:1;overflow:hidden;position:relative;min-height:0}
+.chart-macd{height:88px;overflow:hidden;position:relative;
+            border-top:1px solid var(--bd);flex-shrink:0}
+.chart-rsi {height:66px;overflow:hidden;position:relative;
+            border-top:1px solid var(--bd);flex-shrink:0}
+
+/* ═══════════════════════════════════════════════════════════════
+   SIGNAL BADGE
+═══════════════════════════════════════════════════════════════ */
+.sig-badge{
+  display:inline-flex;align-items:center;padding:2px 9px;border-radius:3px;
+  font-family:var(--mono);font-size:11px;font-weight:700;
+  letter-spacing:.7px;white-space:nowrap;border:1px solid transparent;
+}
+.sig-badge.STRONG-BUY {background:rgba(0,204,122,.13);color:#00f090;border-color:rgba(0,204,122,.5)}
+.sig-badge.BUY-BIAS   {background:rgba(0,204,122,.08);color:var(--green);border-color:rgba(0,204,122,.3)}
+.sig-badge.STRONG-SELL{background:rgba(240,48,80,.13);color:#ff5572;border-color:rgba(240,48,80,.5)}
+.sig-badge.SELL-BIAS  {background:rgba(240,48,80,.08);color:var(--red);border-color:rgba(240,48,80,.3)}
+.sig-badge.NEUTRAL    {background:rgba(240,168,0,.08);color:var(--amber);border-color:rgba(240,168,0,.3)}
+.sig-badge.SESSION-EDGE{background:rgba(107,127,160,.08);color:var(--dim);border-color:var(--bd2)}
+.sig-badge.NO-DATA    {background:rgba(64,78,104,.06);color:var(--dim2);border-color:var(--bd)}
+
+/* ═══════════════════════════════════════════════════════════════
+   STAT GRID
+═══════════════════════════════════════════════════════════════ */
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--bd)}
+.sc{background:var(--bg2);padding:5px 9px}
+.sl{font-size:8px;color:var(--dim);font-family:var(--mono);
+    text-transform:uppercase;letter-spacing:.8px}
+.sv{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--tx)}
+.sv.up{color:var(--green)}.sv.down{color:var(--red)}.sv.neu{color:var(--amber)}
+
+/* ═══════════════════════════════════════════════════════════════
+   OFI GAUGE
+═══════════════════════════════════════════════════════════════ */
+.ofi-row{display:flex;align-items:center;padding:4px 8px;gap:6px;
+         border-bottom:1px solid rgba(38,48,68,.5)}
+.ofi-lbl{font-family:var(--mono);font-size:10px;min-width:78px;color:var(--tx)}
+.ofi-track{flex:1;height:11px;background:var(--bg3);border-radius:2px;
+           overflow:hidden;position:relative}
+.ofi-center{position:absolute;left:50%;top:0;width:1px;height:100%;background:var(--bd2)}
+.ofi-fill{position:absolute;top:0;height:100%;border-radius:2px;transition:width .35s}
+.ofi-val{font-family:var(--mono);font-size:10px;min-width:52px;text-align:right}
+
+/* ═══════════════════════════════════════════════════════════════
+   TAPE
+═══════════════════════════════════════════════════════════════ */
+.tape-row{
+  display:flex;align-items:center;padding:2px 7px;gap:5px;
+  border-bottom:1px solid rgba(38,48,68,.4);
+  font-family:var(--mono);font-size:11px;transition:background .07s;
+}
+.tape-row:hover{background:var(--bg3)}
+.tape-row.buy  .tp{color:var(--green)}
+.tape-row.sell .tp{color:var(--red)}
+/* 100+ lots */
+.tape-row.large{background:rgba(240,168,0,.04)}
+.tape-row.large .tp{font-weight:700}
+.tape-row.large .tv{color:var(--amber2);font-weight:700}
+/* block (top 5% of session) */
+.tape-row.block{background:rgba(255,255,255,.04)}
+.tape-row.block.buy {border-left:2px solid var(--green)}
+.tape-row.block.sell{border-left:2px solid var(--red)}
+.tape-row.block .tp{font-weight:700}
+.tp{min-width:68px;font-weight:500}
+.tv{color:var(--dim);min-width:52px;text-align:right}
+.tt{color:var(--dim2);font-size:10px;min-width:50px;text-align:right}
+.bm{font-size:8px;color:var(--amber2);margin-left:3px}
+.lm{font-size:7px;color:var(--amber);margin-left:3px}
+
+/* ═══════════════════════════════════════════════════════════════
+   VOLUME PROFILE
+═══════════════════════════════════════════════════════════════ */
+.vp-row{display:flex;align-items:center;padding:1px 6px;gap:4px}
+.vp-p{font-family:var(--mono);font-size:9px;color:var(--dim);min-width:58px}
+.vp-bg{flex:1;height:7px;background:var(--bg3);border-radius:1px;
+       overflow:hidden;position:relative}
+.vp-b{position:absolute;left:0;top:0;height:100%;
+      background:rgba(0,204,122,.55);border-radius:1px}
+.vp-s{position:absolute;top:0;height:100%;
+      background:rgba(240,48,80,.55);border-radius:1px}
+.vp-tot{font-family:var(--mono);font-size:8px;min-width:34px;text-align:right}
+.vp-row.poc .vp-p{color:var(--amber2);font-weight:700}
+.vp-row.poc .vp-b{background:rgba(255,200,64,.65)}
+.vp-row.poc .vp-s{background:rgba(255,100,64,.65)}
+
+/* ═══════════════════════════════════════════════════════════════
+   SIGNALS LIST
+═══════════════════════════════════════════════════════════════ */
+.sig-item{
+  display:flex;align-items:flex-start;gap:7px;padding:5px 8px;
+  border-bottom:1px solid rgba(38,48,68,.4);
+}
+.si-type{
+  font-family:var(--mono);font-size:10px;font-weight:700;
+  padding:2px 6px;border-radius:2px;min-width:36px;
+  text-align:center;flex-shrink:0;border:1px solid transparent;
+}
+.si-type.BUY {background:rgba(0,204,122,.1);color:var(--green);border-color:rgba(0,204,122,.25)}
+.si-type.SELL{background:rgba(240,48,80,.1);color:var(--red);border-color:rgba(240,48,80,.25)}
+.si-body{flex:1;min-width:0}
+.si-lbl{font-family:var(--mono);font-size:10px;color:var(--tx);
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si-rsn{font-size:9px;color:var(--dim);margin-top:2px;line-height:1.4}
+.si-meta{text-align:right;flex-shrink:0}
+.si-px{font-family:var(--mono);font-size:10px;color:var(--dim)}
+.si-str{font-size:9px;padding:1px 4px;border-radius:2px;display:inline-block;margin-top:2px}
+.si-str.strong{color:var(--amber2);background:rgba(240,168,0,.1)}
+.si-str.medium{color:var(--cyan);background:rgba(0,184,224,.08)}
+.si-str.weak  {color:var(--dim);background:var(--bg3)}
+
+/* ═══════════════════════════════════════════════════════════════
+   FACTOR BREAKDOWN
+═══════════════════════════════════════════════════════════════ */
+.bd-row{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:3px 9px;border-bottom:1px solid rgba(38,48,68,.3);
+  font-family:var(--mono);font-size:10px;
+}
+.bd-k{color:var(--dim)}
+.bd-v{font-weight:600}
+.bd-v.pos{color:var(--green)}.bd-v.neg{color:var(--red)}.bd-v.neu{color:var(--amber)}
+
+/* ═══════════════════════════════════════════════════════════════
+   SPREAD SUMMARY
+═══════════════════════════════════════════════════════════════ */
+.spr-sum-row{
+  display:flex;align-items:center;gap:8px;padding:5px 10px;
+  border-bottom:1px solid rgba(38,48,68,.4);cursor:pointer;
+  transition:background .1s;
+}
+.spr-sum-row:hover{background:var(--bg3)}
+.ss-name{font-family:var(--mono);font-size:10px;min-width:70px}
+.ss-val {font-family:var(--mono);font-size:11px;font-weight:700;min-width:72px}
+.ss-bar {flex:1;height:9px;background:var(--bg3);border-radius:2px;
+         overflow:hidden;position:relative}
+.ss-fill{height:100%;border-radius:2px;transition:width .4s}
+
+/* ═══════════════════════════════════════════════════════════════
+   YIELD CURVE
+═══════════════════════════════════════════════════════════════ */
+#curve-canvas{display:block;width:100%;height:100%}
+
+/* ═══════════════════════════════════════════════════════════════
+   OHLC 2×2 GRID
+═══════════════════════════════════════════════════════════════ */
+#ohlc-grid{
+  display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;
+  gap:4px;padding:4px;flex:1;overflow:hidden;
+}
+.ohlc-cell{
+  display:flex;flex-direction:column;background:var(--bg2);
+  border:1px solid var(--bd);border-radius:5px;overflow:hidden;
+}
+.ohlc-hdr{
+  display:flex;align-items:center;gap:7px;padding:5px 10px;
+  background:var(--bg3);border-bottom:1px solid var(--bd);flex-shrink:0;
+}
+.ohlc-body{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0}
+
+/* ═══════════════════════════════════════════════════════════════
+   INSTRUMENT DROPDOWN
+═══════════════════════════════════════════════════════════════ */
+.inst-sel{
+  background:var(--bg3);color:var(--tx);
+  border:1px solid var(--bd2);border-radius:3px;
+  padding:2px 7px;font-family:var(--mono);font-size:11px;
+}
+.inst-sel:focus{border-color:var(--cyan)}
+
+/* ═══════════════════════════════════════════════════════════════
+   UTILITIES
+═══════════════════════════════════════════════════════════════ */
+.up{color:var(--green)}.down{color:var(--red)}.neu{color:var(--amber)}
+.mono{font-family:var(--mono)}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════ HEADER ═══════════════════════════════ -->
+<div id="hdr">
+  <div class="logo">ZQ·<em>SR3</em> TERMINAL</div>
+  <div class="vsep"></div>
+  <div class="status-dot live" id="status-dot"></div>
+  <span id="status-text" style="font-family:var(--mono);font-size:11px;color:var(--dim)">LIVE</span>
+  <div class="vsep"></div>
+  <span id="clock"></span>
+</div>
+
+<!-- ═══════════════════════════════════ TAB BAR ══════════════════════════════ -->
+<div id="tabbar">
+  <button class="tab-btn active" data-tab="outrights">FF OUTRIGHTS</button>
+  <button class="tab-btn"        data-tab="spreads">FF SPREADS</button>
+  <button class="tab-btn"        data-tab="sr3">SR3 SOFR</button>
+  <button class="tab-btn"        data-tab="ohlc">OHLC CHARTS</button>
+</div>
+
+<!-- ═══════════════════════════════════ MAIN ═════════════════════════════════ -->
+<div id="main">
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     TAB 1 — FF OUTRIGHTS
+══════════════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel active" id="tab-outrights">
+
+  <!-- Timeframe -->
+  <div class="tf-bar">
+    <span class="tf-lbl">TF</span>
+    <button class="tf-btn active" data-tf="1M">1M</button>
+    <button class="tf-btn" data-tf="5M">5M</button>
+    <button class="tf-btn" data-tf="30M">30M</button>
+    <button class="tf-btn" data-tf="1H">1H</button>
+    <button class="tf-btn" data-tf="4H">4H</button>
+    <button class="tf-btn" data-tf="1D">1D</button>
+    <div class="tf-spacer"></div>
+    <button class="rf-btn" onclick="refreshTab('outrights')">↺ REFRESH</button>
+  </div>
+
+  <!-- Instrument selector -->
+  <div class="ibar" id="out-inst-btns"></div>
+
+  <!-- Flow summary strip -->
+  <div class="flow-strip" id="out-flow-summary"></div>
+
+  <!-- Body -->
+  <div class="row">
+
+    <!-- Centre: yield curve + OHLC chart -->
+    <div class="col" style="flex:1">
+
+      <!-- Yield curve -->
+      <div class="pnl" style="height:118px;flex-shrink:0">
+        <div class="ph"><span class="pht">ZQ YIELD CURVE</span></div>
+        <div style="flex:1;padding:4px;overflow:hidden;position:relative">
+          <canvas id="curve-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- OHLC chart -->
+      <div class="pnl" style="flex:1">
+        <div class="ph">
+          <span class="pht" id="out-chart-hdr">SELECT A CONTRACT</span>
+          <span id="out-sig-badge" class="sig-badge NO-DATA" style="margin-left:auto">—</span>
+        </div>
+        <div class="col" style="flex:1">
+          <div class="chart-main" id="out-price"></div>
+          <div class="chart-rsi"  id="out-rsi"></div>
+          <div class="chart-macd" id="out-macd"></div>
+        </div>
+      </div>
+
+    </div><!-- /centre -->
+
+    <!-- Tape + Volume Profile -->
+    <div class="col" style="width:var(--tape);flex-shrink:0">
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">TAPE</span>
+          <span style="font-size:9px;color:var(--dim2);margin-left:auto">≥100 lots highlighted</span>
+        </div>
+        <div class="scy" id="out-tape"></div>
+      </div>
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">VOLUME PROFILE</span></div>
+        <div class="scy" id="out-vp"></div>
+      </div>
+    </div>
+
+    <!-- Right sidebar -->
+    <div class="col" style="width:var(--side);flex-shrink:0">
+
+      <div class="pnl" style="flex-shrink:0">
+        <div class="ph"><span class="pht">FLOW STATS</span></div>
+        <div class="sgrid" id="out-stats"></div>
+      </div>
+
+      <div class="pnl" style="flex-shrink:0">
+        <div class="ph"><span class="pht">OFI  30 MIN</span></div>
+        <div id="out-ofi" style="padding:2px 0"></div>
+      </div>
+
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">SIGNALS</span>
+          <span style="font-size:9px;color:var(--dim2);margin-left:auto">hover chart arrows for detail</span>
+        </div>
+        <div class="scy" id="out-sigs"></div>
+      </div>
+
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">FACTOR BREAKDOWN</span></div>
+        <div class="scy" id="out-bd"></div>
+      </div>
+
+    </div><!-- /sidebar -->
+
+  </div><!-- /row -->
+</div><!-- /tab-outrights -->
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     TAB 2 — FF SPREADS
+══════════════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-spreads">
+
+  <div class="tf-bar">
+    <span class="tf-lbl">TF</span>
+    <button class="tf-btn active" data-tf="1M">1M</button>
+    <button class="tf-btn" data-tf="5M">5M</button>
+    <button class="tf-btn" data-tf="30M">30M</button>
+    <button class="tf-btn" data-tf="1H">1H</button>
+    <button class="tf-btn" data-tf="4H">4H</button>
+    <button class="tf-btn" data-tf="1D">1D</button>
+    <div class="tf-spacer"></div>
+    <button class="rf-btn" onclick="refreshTab('spreads')">↺ REFRESH</button>
+  </div>
+
+  <div class="ibar" id="spr-inst-btns"></div>
+  <div class="flow-strip" id="spr-flow-summary"></div>
+
+  <div class="row">
+
+    <div class="col" style="flex:1">
+
+      <!-- Spread price summary (clickable rows) -->
+      <div class="pnl" style="flex-shrink:0">
+        <div class="ph"><span class="pht">SPREAD PRICES  ·  front − back</span></div>
+        <div id="spr-summary"></div>
+      </div>
+
+      <!-- OHLC chart -->
+      <div class="pnl" style="flex:1">
+        <div class="ph">
+          <span class="pht" id="spr-chart-hdr">SELECT A SPREAD</span>
+          <span id="spr-sig-badge" class="sig-badge NO-DATA" style="margin-left:auto">—</span>
+        </div>
+        <div class="col" style="flex:1">
+          <div class="chart-main" id="spr-price"></div>
+          <div class="chart-macd"  id="spr-macd"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Tape + VP -->
+    <div class="col" style="width:var(--tape);flex-shrink:0">
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">TAPE</span></div>
+        <div class="scy" id="spr-tape"></div>
+      </div>
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">VOLUME PROFILE</span></div>
+        <div class="scy" id="spr-vp"></div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="col" style="width:var(--side);flex-shrink:0">
+      <div class="pnl" style="flex-shrink:0">
+        <div class="ph"><span class="pht">FLOW STATS</span></div>
+        <div class="sgrid" id="spr-stats"></div>
+      </div>
+      <div class="pnl" style="flex-shrink:0">
+        <div class="ph"><span class="pht">OFI  30 MIN</span></div>
+        <div id="spr-ofi" style="padding:2px 0"></div>
+      </div>
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">SIGNALS</span></div>
+        <div class="scy" id="spr-sigs"></div>
+      </div>
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">FACTOR BREAKDOWN</span></div>
+        <div class="scy" id="spr-bd"></div>
+      </div>
+    </div>
+
+  </div>
+</div><!-- /tab-spreads -->
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     TAB 3 — SR3 SOFR
+══════════════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-sr3">
+
+  <div class="tf-bar">
+    <span class="tf-lbl">TF</span>
+    <button class="tf-btn active" data-tf="1M">1M</button>
+    <button class="tf-btn" data-tf="5M">5M</button>
+    <button class="tf-btn" data-tf="30M">30M</button>
+    <button class="tf-btn" data-tf="1H">1H</button>
+    <button class="tf-btn" data-tf="4H">4H</button>
+    <button class="tf-btn" data-tf="1D">1D</button>
+    <div class="tf-spacer"></div>
+    <button class="rf-btn" onclick="refreshTab('sr3')">↺ REFRESH</button>
+  </div>
+
+  <div class="flow-strip" id="sr3-flow-summary"></div>
+
+  <div class="row">
+
+    <!-- Large chart column -->
+    <div class="col" style="flex:1">
+      <div class="pnl" style="flex:1">
+        <div class="ph">
+          <span class="pht" id="sr3-chart-hdr">SRAU26  ·  SR3 Sep26</span>
+          <span id="sr3-sig-badge" class="sig-badge NO-DATA" style="margin-left:auto">—</span>
+        </div>
+        <div class="col" style="flex:1">
+          <div class="chart-main" style="flex:4;min-height:0" id="sr3-price"></div>
+          <div class="chart-rsi"  id="sr3-rsi"></div>
+          <div class="chart-macd" style="height:100px" id="sr3-macd"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tape + VP -->
+    <div class="col" style="width:var(--tape);flex-shrink:0">
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">TAPE</span></div>
+        <div class="scy" id="sr3-tape"></div>
+      </div>
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">VOLUME PROFILE</span></div>
+        <div class="scy" id="sr3-vp"></div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="col" style="width:var(--side);flex-shrink:0">
+      <div class="pnl" style="flex-shrink:0">
+        <div class="ph"><span class="pht">SIGNAL  ·  SR3 SEP26</span></div>
+        <div style="padding:8px">
+          <div class="sgrid" id="sr3-stats"></div>
+        </div>
+      </div>
+      <div class="pnl" style="flex-shrink:0">
+        <div class="ph"><span class="pht">VOLATILITY</span></div>
+        <div class="sgrid" id="sr3-vol"></div>
+      </div>
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">SIGNALS</span></div>
+        <div class="scy" id="sr3-sigs"></div>
+      </div>
+      <div class="pnl" style="flex:1">
+        <div class="ph"><span class="pht">FACTOR BREAKDOWN</span></div>
+        <div class="scy" id="sr3-bd"></div>
+      </div>
+    </div>
+
+  </div>
+</div><!-- /tab-sr3 -->
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     TAB 4 — OHLC 2×2 CHARTS
+══════════════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel" id="tab-ohlc">
+
+  <div class="tf-bar">
+    <span class="tf-lbl">TF</span>
+    <button class="tf-btn active" data-tf="1M">1M</button>
+    <button class="tf-btn" data-tf="5M">5M</button>
+    <button class="tf-btn" data-tf="30M">30M</button>
+    <button class="tf-btn" data-tf="1H">1H</button>
+    <button class="tf-btn" data-tf="4H">4H</button>
+    <button class="tf-btn" data-tf="1D">1D</button>
+    <div class="tf-spacer"></div>
+    <button class="rf-btn" onclick="refreshTab('ohlc')">↺ REFRESH</button>
+  </div>
+
+  <div id="ohlc-grid">
+
+    <!-- Cell 0 -->
+    <div class="ohlc-cell">
+      <div class="ohlc-hdr">
+        <select class="inst-sel" id="ohlc-sel-0" onchange="ohlcCellChange(0)"></select>
+        <span id="ohlc-badge-0" style="font-family:var(--mono);font-size:10px"></span>
+        <span id="ohlc-sig-0" class="sig-badge NO-DATA"
+              style="margin-left:auto;font-size:9px;padding:1px 7px">—</span>
+      </div>
+      <div class="ohlc-body">
+        <div class="chart-main" id="ohlc-price-0"></div>
+        <div class="chart-macd"  id="ohlc-macd-0"></div>
+      </div>
+    </div>
+
+    <!-- Cell 1 -->
+    <div class="ohlc-cell">
+      <div class="ohlc-hdr">
+        <select class="inst-sel" id="ohlc-sel-1" onchange="ohlcCellChange(1)"></select>
+        <span id="ohlc-badge-1" style="font-family:var(--mono);font-size:10px"></span>
+        <span id="ohlc-sig-1" class="sig-badge NO-DATA"
+              style="margin-left:auto;font-size:9px;padding:1px 7px">—</span>
+      </div>
+      <div class="ohlc-body">
+        <div class="chart-main" id="ohlc-price-1"></div>
+        <div class="chart-macd"  id="ohlc-macd-1"></div>
+      </div>
+    </div>
+
+    <!-- Cell 2 -->
+    <div class="ohlc-cell">
+      <div class="ohlc-hdr">
+        <select class="inst-sel" id="ohlc-sel-2" onchange="ohlcCellChange(2)"></select>
+        <span id="ohlc-badge-2" style="font-family:var(--mono);font-size:10px"></span>
+        <span id="ohlc-sig-2" class="sig-badge NO-DATA"
+              style="margin-left:auto;font-size:9px;padding:1px 7px">—</span>
+      </div>
+      <div class="ohlc-body">
+        <div class="chart-main" id="ohlc-price-2"></div>
+        <div class="chart-macd"  id="ohlc-macd-2"></div>
+      </div>
+    </div>
+
+    <!-- Cell 3 -->
+    <div class="ohlc-cell">
+      <div class="ohlc-hdr">
+        <select class="inst-sel" id="ohlc-sel-3" onchange="ohlcCellChange(3)"></select>
+        <span id="ohlc-badge-3" style="font-family:var(--mono);font-size:10px"></span>
+        <span id="ohlc-sig-3" class="sig-badge NO-DATA"
+              style="margin-left:auto;font-size:9px;padding:1px 7px">—</span>
+      </div>
+      <div class="ohlc-body">
+        <div class="chart-main" id="ohlc-price-3"></div>
+        <div class="chart-macd"  id="ohlc-macd-3"></div>
+      </div>
+    </div>
+
+  </div><!-- /ohlc-grid -->
+</div><!-- /tab-ohlc -->
+
+</div><!-- /main -->
+
+<!-- Load order: LW charts lib (CDN, already loaded above) → chart manager → app logic -->
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
